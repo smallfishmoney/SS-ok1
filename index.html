@@ -1805,34 +1805,54 @@
       }
       renderStepContent();
 
-      pushRecordToGoogleSheets(rec).then(ok => {
-        session.syncStatus = ok
-          ? '☁️ 已傳送至試算表「AI六步自主學習紀錄」！（若未出現請點右上角「☁️ 連線」更新部署網址）'
-          : '⚠️ 尚未設定有效的 Apps Script 網址，已先存於本機！請點右上角「☁️ 連線」設定。';
+      pushRecordToGoogleSheets(rec).then(res => {
+        session.syncStatus = res.ok
+          ? `✅ 已成功寫入試算表「${res.sheet || TARGET_SHEET_NAME}」第 ${res.row || '?'} 列！`
+          : `⚠️ 雲端寫入失敗（${res.error}），資料已先儲存在本機！請點右上角「☁️ 連線」檢查部署權限。`;
         if (session.step === 6) renderStepContent();
       });
     }
 
+    // 真正讀取 Apps Script JSON 回應，確認是否寫入成功（不再使用盲傳 no-cors）
     async function pushRecordToGoogleSheets(rec) {
       const url = (settings.webappUrl || '').trim();
-      if (!url || !url.includes('/exec')) return false;
+      if (!url || !url.includes('/exec')) {
+        return { ok: false, error: 'Apps Script 網址格式錯誤（結尾須為 /exec）' };
+      }
       const payloadStr = JSON.stringify({ action: 'append', sheetName: TARGET_SHEET_NAME, record: rec });
       try {
-        // 通道 1：標準 POST 寫入（no-cors 避免 GAS 重新導向 CORS 阻擋）
-        await fetch(url, {
+        // 使用 text/plain 避開 CORS 預檢，瀏覽器會自動跟隨 Google 302 轉址並讀取 JSON 回應
+        const response = await fetch(url, {
           method: 'POST',
-          mode: 'no-cors',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: payloadStr
         });
-        // 通道 2：GET 備援寫入（Code.gs 內建依 record.id 自動去重，確保 100% 寫入工作表）
-        const getUrl = `${url}?action=append&payload=${encodeURIComponent(payloadStr)}`;
-        if (getUrl.length < 7500) {
-          fetch(getUrl, { method: 'GET', mode: 'no-cors' }).catch(() => {});
+        const text = await response.text();
+        let data = null;
+        try { data = JSON.parse(text); } catch (parseErr) {}
+        if (data && data.ok) {
+          return { ok: true, sheet: data.sheet || TARGET_SHEET_NAME, row: data.row };
         }
-        return true;
+        return {
+          ok: false,
+          error: (data && data.error) ? data.error : 'Apps Script 回傳非預期內容（請確認已建立新版本部署）'
+        };
       } catch (e) {
-        return false;
+        // 若 POST 遇網路或轉址限制，嘗試 GET 備援並讀取 JSON 回應
+        try {
+          const getUrl = `${url}?action=append&payload=${encodeURIComponent(payloadStr)}`;
+          if (getUrl.length < 7500) {
+            const getRes = await fetch(getUrl, { method: 'GET' });
+            const getData = await getRes.json();
+            if (getData && getData.ok) {
+              return { ok: true, sheet: getData.sheet || TARGET_SHEET_NAME, row: getData.row };
+            }
+          }
+        } catch (e2) {}
+        return {
+          ok: false,
+          error: 'Google 拒絕外部匿名連線：請確認部署時「誰可以存取」已選「所有人」，且修改 Code.gs 後有「建立新版本」重新部署！'
+        };
       }
     }
 
@@ -1856,11 +1876,18 @@
     }
 
     function openCloudSettingsModal() {
+      const currentUrl = (settings.webappUrl || '').trim();
+      const directTestUrl = currentUrl.includes('/exec') ? `${currentUrl}?action=test` : '';
       openModal('☁️ Google 試算表連線設定（AI六步自主學習紀錄）', `
         <div class="text-xs sm:text-sm space-y-2 text-slate-700">
           <p class="font-bold">目標試算表 ID：<code class="bg-slate-100 px-1.5 py-0.5 rounded">${TARGET_SPREADSHEET_ID}</code></p>
           <p class="font-bold">工作表名稱：<code class="bg-amber-100 px-1.5 py-0.5 rounded text-amber-900">${TARGET_SHEET_NAME}</code></p>
-          <p class="text-xs text-rose-600 font-bold">⚠️ 若成績沒上傳，請在試算表「擴充功能 → Apps Script」貼上新版 Code.gs，點擊「部署 → 新增部署作業 → 網頁應用程式（誰可以存取：所有人）」，並將新產生的 <code>/exec</code> 網址貼在下方！</p>
+          <div class="p-3 rounded-2xl bg-amber-50 border border-amber-300 text-xs space-y-1 text-slate-800">
+            <div class="font-black text-amber-900">📋 確認試算表可寫入的三個檢查點：</div>
+            <div>1. 在試算表「擴充功能 → Apps Script」貼上新版 <b>Code.gs</b> 並儲存，先按一次「執行 <code>testAppend</code>」完成授權。</div>
+            <div>2. 點擊右上角「<b>部署 → 管理部署作業 → 編輯（鉛筆）→ 版本選『建立新版本』</b>」，「誰可以存取」務必選「<b>所有人</b>」。</div>
+            <div>3. 若使用學校網域帳號（@*.edu.tw）被限制外部存取，請改用個人 <b>@gmail.com</b> 建立試算表與 Apps Script。</div>
+          </div>
         </div>
         <div class="space-y-2">
           <label class="block text-xs font-black text-slate-800">Apps Script 網頁應用程式網址（結尾須為 /exec）：</label>
@@ -1869,21 +1896,34 @@
         </div>
         <div class="flex flex-wrap gap-2">
           <button onclick="saveCloudUrl()" class="kid-btn px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black">💾 儲存網址</button>
-          <button onclick="testCloudUpload()" class="kid-btn px-4 py-2 rounded-xl bg-sky-600 text-white text-xs font-black">🧪 傳送一筆測試資料到試算表</button>
+          <button onclick="testCloudUpload()" class="kid-btn px-4 py-2 rounded-xl bg-sky-600 text-white text-xs font-black">🧪 傳送一筆測試資料並驗證結果</button>
+          ${directTestUrl ? `<a id="direct-gas-test-link" href="${escapeHtml(directTestUrl)}" target="_blank" rel="noopener noreferrer" class="kid-btn px-3.5 py-2 rounded-xl bg-amber-500 text-white text-xs font-black">🔗 新分頁直接測試網址 ↗</a>` : ''}
         </div>
+        <div id="cloud-test-result" class="hidden p-3 rounded-2xl border-2 text-xs sm:text-sm font-bold leading-relaxed"></div>
       `);
     }
 
     function saveCloudUrl() {
       const val = document.getElementById('cloud-url-input')?.value.trim();
-      if (!val || !val.includes('/exec')) return showToast('網址格式不正確，結尾必須是 /exec！', 'warn');
+      if (!val || !val.includes('/exec')) {
+        showToast('網址格式不正確，結尾必須是 /exec！', 'warn');
+        return false;
+      }
       settings.webappUrl = val;
       saveSettings();
+      const link = document.getElementById('direct-gas-test-link');
+      if (link) link.href = `${val}?action=test`;
       showToast('✅ 已儲存新的雲端試算表網址！', 'success');
+      return true;
     }
 
     async function testCloudUpload() {
-      saveCloudUrl();
+      if (!saveCloudUrl()) return;
+      const box = document.getElementById('cloud-test-result');
+      if (box) {
+        box.className = 'p-3 rounded-2xl border-2 border-sky-300 bg-sky-50 text-sky-900 text-xs sm:text-sm font-bold';
+        box.textContent = '⏳ 正在連線 Google Apps Script 並寫入試算表「AI六步自主學習紀錄」，請稍候 2～3 秒...';
+      }
       const testRec = {
         id: 'TEST_' + Date.now(), timestamp: new Date().toLocaleString('zh-TW', { hour12: false }),
         studentName: settings.studentName + '(連線測試)', cycleNumber: 1, topicId: 'TEST', topicName: '連線測試成功',
@@ -1891,8 +1931,18 @@
         outputSummary: '系統測試', basicScore: 100, variantScore: 100, totalScore: 100,
         wrongFixed: '0 題', selfEvalStars: 5, difficultyNote: '無', nextPlan: '連線正常！', durationSec: 1
       };
-      const ok = await pushRecordToGoogleSheets(testRec);
-      showToast(ok ? '🧪 已送出測試資料！請打開試算表查看是否新增一列！' : '❌ 傳送失敗，請檢查網址！', ok ? 'success' : 'warn');
+      const res = await pushRecordToGoogleSheets(testRec);
+      if (box) {
+        if (res.ok) {
+          box.className = 'p-3.5 rounded-2xl border-2 border-emerald-400 bg-emerald-50 text-emerald-950 text-xs sm:text-sm font-bold';
+          box.innerHTML = `✅ <b>寫入成功！</b>已新增至試算表工作表「<b>${escapeHtml(res.sheet)}</b>」第 <b>${res.row}</b> 列，請重新整理試算表確認！`;
+          showToast('🎉 測試資料已成功寫入試算表！', 'success');
+        } else {
+          box.className = 'p-3.5 rounded-2xl border-2 border-rose-400 bg-rose-50 text-rose-950 text-xs sm:text-sm font-bold space-y-1';
+          box.innerHTML = `<div>❌ <b>寫入失敗：</b>${escapeHtml(res.error)}</div><div class="text-xs text-slate-700">👉 請點擊上方「<b>🔗 新分頁直接測試網址 ↗</b>」，看看瀏覽器畫面是否顯示要求登入或權限錯誤！</div>`;
+          showToast('❌ 寫入失敗，請看視窗內的錯誤原因！', 'warn');
+        }
+      }
     }
 
     function startNextCycleWithPlan() {
