@@ -177,7 +177,10 @@
     // =========================================================================
     const MAX_CYCLES = 3; // 做到第 3 輪完成後中止，進入結業頒獎典禮
     const EXTERNAL_GAME_URL = 'https://smallfishmoney.github.io/ecosystem/5.html';
-    const DEFAULT_PADLET_ARCADE_URL = 'https://padlet.com/arcade';
+    const DEFAULT_PADLET_ARCADE_URL = 'https://arcade.padlet.com/game/XpGdVEJ1Kw?embed=1';
+    const SEDIMENTARY_PADLET_SHARE_URL = 'https://arcade.padlet.com/game/XpGdVEJ1Kw?link_shared=1';
+    const BEITOU_PADLET_GAME_URL = 'https://arcade.padlet.com/game/4rwabyl1pq?embed=1';
+    const BEITOU_PADLET_SHARE_URL = 'https://arcade.padlet.com/game/4rwabyl1pq?link_shared=1';
     const TARGET_SPREADSHEET_ID = '1TVCEB7pTeImRIqmklOdjHFRuEN-6Li_LkjmBOXgQ0eE';
     const TARGET_SHEET_NAME = 'AI六步自主學習紀錄';
     const DEFAULT_SHEETS_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbwsoc92S8EVmv-Rk-vWrcGtjLYuyV61eLblLcpHSu41N5fykb_Pv4ZumYu9G4W4xkDBTA/exec';
@@ -197,10 +200,15 @@
       try {
         const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
         const p = raw ? JSON.parse(raw) : {};
+        // 若瀏覽器曾快取舊版 Padlet 首頁網址，自動升級為正確的「岩石形成接力賽：沉積岩」內嵌網址
+        let savedPadlet = p.padletUrl || DEFAULT_PADLET_ARCADE_URL;
+        if (savedPadlet === 'https://padlet.com/arcade') {
+          savedPadlet = DEFAULT_PADLET_ARCADE_URL;
+        }
         return {
           studentName: p.studentName || '探險小隊長',
           webappUrl: p.webappUrl || DEFAULT_SHEETS_WEBAPP_URL,
-          padletUrl: p.padletUrl || DEFAULT_PADLET_ARCADE_URL,
+          padletUrl: savedPadlet,
           xp: Number(p.xp || 0)
         };
       } catch (e) {
@@ -289,9 +297,9 @@
         diff: '4 個單元都有專屬彩色互動 SVG 圖解！點擊圖片熱點放大看原理＋語音導覽。'
       },
       M3: {
-        id: 'M3', name: '🎮 模式3：互動實驗網頁（雙遊戲實驗室）', shortName: '🎮 實驗網頁',
+        id: 'M3', name: '🎮 模式3：互動實驗網頁（三款遊戲實驗室）', shortName: '🎮 實驗網頁',
         tag: '霓虹紫電玩實驗室', color: 'violet',
-        diff: '內嵌並支援全螢幕開啟「1. 網頁遊戲（ecosystem/5.html）」與「2. Padlet Arcade 實驗網頁」，邊玩邊拿 XP！'
+        diff: '內嵌並支援全螢幕開啟「1. 網頁遊戲」「2. 岩石形成接力賽：沉積岩」「3. 北投地質調查員 - Padlet Arcade」，邊玩邊拿 XP！'
       },
       M4: {
         id: 'M4', name: '🔬 模式4：實體動手實驗', shortName: '🔬 實體實驗',
@@ -1238,73 +1246,111 @@
         return `
           <div class="p-4 sm:p-5 rounded-3xl bg-white border-3 border-teal-400 space-y-4 shadow-sm">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="px-3 py-1 rounded-full bg-teal-600 text-white text-xs font-black">🖼️ 視覺互動博物館（點擊圖卡放大聽導覽）</span>
-              <button onclick="speakText(TOPICS['${topic.id}'].summary)" class="kid-btn px-3 py-1.5 rounded-xl bg-teal-100 text-teal-900 text-xs font-black">🔊 導覽本單元總覽</button>
+              <span class="px-3 py-1 rounded-full bg-teal-600 text-white text-xs font-black">🖼️ 互動科學圖鑑博物館（點擊圖卡熱點放大解說＋語音）</span>
+              <button onclick="speakText(TOPICS['${topic.id}'].summary)" class="kid-btn px-3 py-1.5 rounded-xl bg-teal-100 text-teal-900 text-xs font-black">🔊 語音總導覽</button>
             </div>
 
-            <div class="overflow-x-auto rounded-2xl border-2 border-teal-200 bg-teal-50/30 p-2">
+            <div class="rounded-2xl border-2 border-teal-200 bg-teal-50/40 p-2 overflow-x-auto">
               ${renderTopicInteractiveSVG(topic.id)}
             </div>
 
-            <div id="svg-detail-banner" class="p-4 rounded-2xl bg-teal-50 border-2 border-teal-300 text-xs sm:text-sm">
-              <div class="text-teal-900 font-black">👆 請點擊上方彩色圖鑑中的任一區塊！</div>
-              <div class="mt-1 text-slate-600">點擊後會立即放大顯示科學原理，並自動為你語音導覽解說喔！</div>
+            <div id="svg-detail-banner" class="p-4 rounded-2xl bg-teal-50 border-2 border-teal-300 text-xs sm:text-sm leading-relaxed">
+              <div class="text-teal-900 font-black">👆 點擊上方圖鑑中的任一區塊（熱點）</div>
+              <div class="mt-1 text-slate-700">AI 語音導覽員會為你放大解說原理並唸給你聽喔！</div>
             </div>
           </div>
         `;
       }
 
-      // 【模式 3：互動實驗網頁（內嵌並提供全螢幕開啟 1.網頁遊戲 與 2.Padlet Arcade 實驗網頁）】
+      // 【模式 3：互動實驗網頁（內嵌並提供全螢幕開啟 1.網頁遊戲、2.岩石形成接力賽：沉積岩、3.北投地質調查員）】
       if (mode.id === 'M3') {
-        const isGame1 = session.activeWebLabTab !== 'game2';
-        const currentUrl = isGame1 ? EXTERNAL_GAME_URL : (settings.padletUrl || DEFAULT_PADLET_ARCADE_URL);
-        const currentTitle = isGame1 ? '1. 網頁遊戲（生態系互動實驗）' : '2. Padlet Arcade 實驗網頁';
+        const activeTab = ['game1', 'game2', 'game3'].includes(session.activeWebLabTab) ? session.activeWebLabTab : 'game1';
+        const customPadlet = (settings.padletUrl || '').trim();
+        const isDefaultGame2 = !customPadlet || customPadlet === DEFAULT_PADLET_ARCADE_URL || customPadlet === 'https://padlet.com/arcade';
+        const game2EmbedUrl = isDefaultGame2 ? DEFAULT_PADLET_ARCADE_URL : customPadlet;
+        const game2FullUrl = isDefaultGame2 ? SEDIMENTARY_PADLET_SHARE_URL : customPadlet;
+
+        const gameConfigs = {
+          game1: {
+            btnLabel: '🕹️ 1. 網頁遊戲（ecosystem/5.html）',
+            shortLabel: '網頁遊戲',
+            title: '1. 網頁遊戲（生態系互動實驗）',
+            embedUrl: EXTERNAL_GAME_URL,
+            fullUrl: EXTERNAL_GAME_URL,
+            activeCls: 'bg-amber-400 text-slate-950 border-amber-300 shadow-lg'
+          },
+          game2: {
+            btnLabel: '🧱 2. 岩石形成接力賽：沉積岩 - Padlet Arcade',
+            shortLabel: '岩石形成接力賽：沉積岩',
+            title: '岩石形成接力賽：沉積岩 - Padlet Arcade',
+            embedUrl: game2EmbedUrl,
+            fullUrl: game2FullUrl,
+            activeCls: 'bg-pink-500 text-white border-pink-300 shadow-lg'
+          },
+          game3: {
+            btnLabel: '🪨 3. 北投地質調查員 - Padlet Arcade',
+            shortLabel: '北投地質調查員',
+            title: '北投地質調查員 - Padlet Arcade',
+            embedUrl: BEITOU_PADLET_GAME_URL,
+            fullUrl: BEITOU_PADLET_SHARE_URL,
+            activeCls: 'bg-emerald-400 text-slate-950 border-emerald-300 shadow-lg'
+          }
+        };
+        const currentGame = gameConfigs[activeTab];
         const tasks = [
-          '我已開啟並操作「1. 網頁遊戲」或「2. Padlet Arcade 實驗網頁」',
+          '我已開啟並操作「1. 網頁遊戲」、「2. 岩石形成接力賽：沉積岩」或「3. 北投地質調查員」',
           '我觀察到改變條件或關卡互動後，畫面結果跟著產生變化',
           '我能用一句話向 AI 小幫手回報我的實驗發現'
         ];
         const doneCnt = session.webLabChecks.filter(Boolean).length;
         return `
           <div class="p-4 sm:p-5 rounded-3xl bg-slate-800 border-3 border-violet-400 space-y-4">
-            <!-- 雙實驗網頁切換列 + 全螢幕新分頁按鈕 -->
+            <!-- 三款實驗網頁切換列 + 全螢幕新分頁按鈕 -->
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap gap-2">
-                <button onclick="session.activeWebLabTab='game1'; renderStepContent();"
-                  class="kid-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black border-2 ${isGame1 ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-lg' : 'bg-slate-900 text-violet-200 border-violet-700 hover:border-violet-400'}">
-                  🕹️ 1. 網頁遊戲（ecosystem/5.html）
-                </button>
-                <button onclick="session.activeWebLabTab='game2'; renderStepContent();"
-                  class="kid-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black border-2 ${!isGame1 ? 'bg-pink-500 text-white border-pink-300 shadow-lg' : 'bg-slate-900 text-violet-200 border-violet-700 hover:border-violet-400'}">
-                  🎲 2. Padlet Arcade 實驗網頁
-                </button>
+                ${Object.entries(gameConfigs).map(([tabKey, cfg]) => `
+                  <button onclick="session.activeWebLabTab='${tabKey}'; renderStepContent();"
+                    class="kid-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black border-2 ${activeTab === tabKey ? cfg.activeCls : 'bg-slate-900 text-violet-200 border-violet-700 hover:border-violet-400'}">
+                    ${cfg.btnLabel}
+                  </button>
+                `).join('')}
               </div>
-              <a href="${escapeHtml(currentUrl)}" target="_blank" rel="noopener noreferrer"
+              <a href="${escapeHtml(currentGame.fullUrl)}" target="_blank" rel="noopener noreferrer"
                 class="kid-btn px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-xs sm:text-sm font-black shadow-lg">
-                🚀 全螢幕新分頁開啟「${isGame1 ? '網頁遊戲' : 'Padlet Arcade'}」 ↗
+                🚀 全螢幕新分頁開啟「${currentGame.shortLabel}」 ↗
               </a>
             </div>
 
-            ${!isGame1 ? `
-              <!-- Padlet Arcade 網址自訂列（方便老師貼上指定 Padlet Arcade 遊戲連結） -->
+            ${activeTab === 'game2' ? `
+              <!-- 岩石形成接力賽：沉積岩 - Padlet Arcade 網址確認與自訂列 -->
               <div class="p-3 rounded-2xl bg-slate-900/90 border border-pink-500/60 flex flex-wrap items-center gap-2">
-                <span class="text-xs font-black text-pink-300">🔗 Padlet Arcade 網址：</span>
-                <input type="text" id="padlet-url-input" value="${escapeHtml(settings.padletUrl || DEFAULT_PADLET_ARCADE_URL)}"
+                <span class="text-xs font-black text-pink-300">🔗 沉積岩接力賽網址：</span>
+                <input type="text" id="padlet-url-input" value="${escapeHtml(game2EmbedUrl)}"
                   onchange="settings.padletUrl=this.value.trim()||DEFAULT_PADLET_ARCADE_URL; saveSettings(); renderStepContent();"
                   placeholder="貼上 Padlet Arcade 實驗網頁網址..."
                   class="flex-1 min-w-[200px] px-3 py-1.5 rounded-xl bg-white text-slate-900 text-xs font-bold" />
-                <button onclick="const v=document.getElementById('padlet-url-input').value.trim(); if(v){settings.padletUrl=v; saveSettings(); showToast('✅ 已更新 Padlet Arcade 網址！','success'); renderStepContent();}"
+                <button onclick="const v=document.getElementById('padlet-url-input').value.trim(); if(v){settings.padletUrl=v; saveSettings(); showToast('✅ 已更新實驗網頁網址！','success'); renderStepContent();}"
                   class="kid-btn px-3 py-1.5 rounded-xl bg-pink-500 text-white text-xs font-black">套用網址</button>
+                <button onclick="settings.padletUrl=DEFAULT_PADLET_ARCADE_URL; saveSettings(); showToast('🔄 已還原預設沉積岩接力賽網址！','info'); renderStepContent();"
+                  class="kid-btn px-3 py-1.5 rounded-xl bg-slate-700 text-pink-200 text-xs font-black">還原預設</button>
               </div>
             ` : ''}
 
             <!-- 內嵌互動實驗網頁 -->
-            <div class="rounded-2xl overflow-hidden border-2 border-violet-500 bg-white">
-              <div class="px-3 py-1.5 bg-violet-950 text-violet-200 text-[11px] font-bold flex flex-wrap justify-between items-center gap-2">
-                <span>目前內嵌：${currentTitle}（${escapeHtml(currentUrl)}）</span>
-                <a href="${escapeHtml(currentUrl)}" target="_blank" rel="noopener noreferrer" class="underline text-amber-300 font-black">若無法顯示請點此全螢幕開啟 ↗</a>
+            <div class="rounded-2xl overflow-hidden border-2 border-violet-500 bg-white p-1.5">
+              <div class="px-3 py-1.5 mb-1.5 rounded-xl bg-violet-950 text-violet-200 text-[11px] font-bold flex flex-wrap justify-between items-center gap-2">
+                <span>目前內嵌：${currentGame.title}</span>
+                <a href="${escapeHtml(currentGame.fullUrl)}" target="_blank" rel="noopener noreferrer" class="underline text-amber-300 font-black">若無法顯示請點此全螢幕開啟 ↗</a>
               </div>
-              <iframe src="${escapeHtml(currentUrl)}" title="${currentTitle}" class="w-full h-[460px] sm:h-[520px]" allow="fullscreen" allowfullscreen></iframe>
+              <iframe
+                src="${escapeHtml(currentGame.embedUrl)}"
+                title="${escapeHtml(currentGame.title)}"
+                width="100%"
+                height="700"
+                style="border:none;border-radius:12px;"
+                allow="fullscreen"
+                loading="lazy"
+              ></iframe>
             </div>
 
             <!-- 實驗任務回報區（賺 XP） -->
@@ -1323,7 +1369,7 @@
               </div>
               <div class="flex flex-wrap sm:flex-nowrap gap-2">
                 <input type="text" id="weblab-note" value="${escapeHtml(session.webLabNote)}" oninput="session.webLabNote=this.value"
-                  placeholder="寫下你在網頁遊戲或 Padlet Arcade 實驗裡發現的規律..."
+                  placeholder="寫下你在網頁遊戲、岩石形成接力賽或北投地質調查員裡發現的規律..."
                   class="flex-1 px-3 py-2 rounded-xl bg-white text-slate-900 text-xs sm:text-sm font-bold" />
                 <button onclick="submitWebLabDiscovery()" class="kid-btn px-4 py-2 rounded-xl bg-emerald-500 text-white text-xs sm:text-sm font-black shrink-0">
                   ⚡ 回報發現給 AI (+30 XP)
